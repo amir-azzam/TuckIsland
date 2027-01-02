@@ -61,10 +61,6 @@ export function bannerLingers(previousKind, nextKind) {
     return previousKind === 'banner' && nextKind === '';
 }
 
-export function relaysMedia(shownMedia, media) {
-    return Boolean(media || shownMedia);
-}
-
 export function overlayAnchorPoint(edge, body) {
     const middleX = body.x + (body.width - 1) / 2;
     const middleY = body.y + (body.height - 1) / 2;

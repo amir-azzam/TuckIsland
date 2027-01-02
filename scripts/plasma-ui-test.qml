@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../plasma/package/contents/code/island.mjs" as Island
 import "../plasma/package/contents/ui" as IslandUI
 import "../plasma/package/contents/ui/cards" as Cards
 
@@ -65,6 +66,11 @@ Item {
     Component {
         id: sourcesFactory
         IslandUI.PlasmaSources {}
+    }
+
+    SignalSpy {
+        id: mediaSpy
+        signalName: "mediaUpdated"
     }
 
     SignalSpy {
@@ -246,6 +252,87 @@ Item {
             compare(sources.notifyBridge.roles.summary, 0);
             compare(sources.notifyBridge.roles.body, 266);
             compare(sources.notifyBridge.roles.app, 270);
+        }
+
+        function wireIsland(sources) {
+            const island = { state: Island.createInitialState(), face: null };
+            island.drive = (event, at) => {
+                const result = Island.step(island.state, Object.assign({ at: at === undefined ? Date.now() : at }, event));
+                island.state = result.state;
+                island.face = result.face;
+                for (const command of result.commands) {
+                    if (command.to === "media")
+                        sources.performMediaAction(command.action);
+                }
+                return result.face;
+            };
+            sources.mediaUpdated.connect(media => island.drive({ type: "sense", signal: { tag: "media", media: media } }));
+            return island;
+        }
+
+        function test_sliderHoldSurvivesPollsWithoutPlayer() {
+            const sources = createTemporaryObject(sourcesFactory, stage);
+            let polls = 0;
+            sources.mprisBridge = { get currentPlayer() { polls++; return null; } };
+            sources.syncMpris();
+            const island = wireIsland(sources);
+            island.drive({ type: "touch", gesture: { tag: "enter" } });
+            island.drive({ type: "wake" }, Date.now() + 1000);
+            island.drive({ type: "touch", gesture: { tag: "hold", active: true } });
+            island.drive({ type: "touch", gesture: { tag: "leave" } });
+            mediaSpy.target = sources;
+            mediaSpy.clear();
+            polls = 0;
+            wait(2200);
+            verify(polls >= 2, `only ${polls} polls`);
+            compare(mediaSpy.count, 0);
+            compare(island.state.held, true);
+            compare(island.drive({ type: "wake" }, Date.now() + 9000).tag, "home");
+            mediaSpy.target = null;
+        }
+
+        function test_pausedPlayerReturnsAfterExpiry() {
+            const sources = createTemporaryObject(sourcesFactory, stage);
+            let plays = 0;
+            const player = title => ({
+                dbusName: "org.mpris.MediaPlayer2.demo",
+                identity: "Demo",
+                track: title,
+                playbackStatus: 1,
+                canPlay: true,
+                canPause: true,
+                playPause: () => plays++,
+            });
+            const bridge = { currentPlayer: null };
+            sources.mprisBridge = bridge;
+            sources.syncMpris();
+            const island = wireIsland(sources);
+            mediaSpy.target = sources;
+            mediaSpy.clear();
+
+            bridge.currentPlayer = player("Track A");
+            sources.syncMpris();
+            compare(island.drive({ type: "wake" }, Date.now() + 46000).tag, "idle");
+            bridge.currentPlayer = null;
+            sources.syncMpris();
+            sources.syncMpris();
+            compare(mediaSpy.count, 2);
+
+            bridge.currentPlayer = player("Track B");
+            sources.syncMpris();
+            compare(island.face.tag, "compact-media");
+            compare(island.face.media.title, "Track B");
+            const pill = createTemporaryObject(pillFactory, stage, { face: island.face });
+            compare(pill.pillWidth, 160);
+
+            island.drive({ type: "touch", gesture: { tag: "enter" } });
+            compare(island.drive({ type: "wake" }, Date.now() + 1000).tag, "media");
+            const card = createTemporaryObject(cardFactory, stage, { activePage: "media", media: sources.mediaState });
+            card.mediaAction.connect(action => island.drive({ type: "touch", gesture: { tag: "media", action: action } }));
+            waitForRendering(card);
+            mouseClick(findByLabel(card, "Play"));
+            compare(plays, 1);
+            mediaSpy.target = null;
         }
 
         function test_headerWithoutBatteryOrKeyboardAlignsLeft() {

@@ -236,8 +236,7 @@ PlasmoidItem {
         enablePower: Plasmoid.configuration.enablePower
         enableBluetooth: Plasmoid.configuration.enableBluetooth
         onMediaUpdated: media => {
-            if (Helpers.relaysMedia(root.currentState.media, media))
-                root.sendSignal({ tag: "media", media: media });
+            root.sendSignal({ tag: "media", media: media });
         }
         onLevelObserved: (icon, label, value, percent) => {
             root.sendSignal({ tag: "level", icon: icon, label: label, value: value, percent: percent });

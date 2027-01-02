@@ -125,20 +125,19 @@ Item {
         ];
     }
 
-    function syncMpris() {
-        if (!enableMedia || !mprisBridge) {
-            mediaState = null;
-            mediaPositionUs = 0;
-            mediaLengthUs = 0;
-            mediaUpdated(null);
+    function clearMedia() {
+        if (mediaState === null)
             return;
-        }
-        const player = mprisBridge.currentPlayer;
+        mediaState = null;
+        mediaPositionUs = 0;
+        mediaLengthUs = 0;
+        mediaUpdated(null);
+    }
+
+    function syncMpris() {
+        const player = enableMedia && mprisBridge ? mprisBridge.currentPlayer : null;
         if (!player || (!player.track && !player.artist && player.playbackStatus !== 2)) {
-            mediaState = null;
-            mediaPositionUs = 0;
-            mediaLengthUs = 0;
-            mediaUpdated(null);
+            clearMedia();
             return;
         }
         const playing = player.playbackStatus === 2;

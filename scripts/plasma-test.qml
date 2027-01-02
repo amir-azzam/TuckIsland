@@ -175,9 +175,25 @@ QtObject {
             { type: "touch", at: 1100, gesture: { tag: "hold", active: true } }).state;
         const dropped = Island.step(playerless, { type: "sense", at: 2000, signal: { tag: "media", media: null } });
         check(playerless.held && !dropped.state.held, "an empty media signal would drop the slider hold");
-        check(!Helpers.relaysMedia(playerless.media, null), "no player means no media signal during a hold");
-        check(Helpers.relaysMedia(null, { id: "a" }) && Helpers.relaysMedia({ id: "a" }, null),
-            "a new player and a vanished player are still relayed");
+
+        let player = Island.createInitialState();
+        const feed = (at, event) => {
+            const result = Island.step(player, Object.assign({ at: at }, event));
+            player = result.state;
+            return result;
+        };
+        const paused = title => ({ id: "org.mpris.MediaPlayer2.demo", title: title, playing: false, canPlay: true, canPause: true });
+        feed(1000, { type: "sense", signal: { tag: "media", media: paused("Track A") } });
+        check(feed(46000, { type: "wake" }).state.media === null, "a paused track expires");
+        feed(47000, { type: "sense", signal: { tag: "media", media: null } });
+        const returned = feed(48000, { type: "sense", signal: { tag: "media", media: paused("Track B") } });
+        check(returned.face.tag === "compact-media" && returned.face.media.title === "Track B",
+            "a player that returns paused shows on the pill");
+        feed(49000, { type: "touch", gesture: { tag: "enter" } });
+        check(feed(49300, { type: "wake" }).face.tag === "media", "hover opens Now Playing for the returned player");
+        const played = feed(49800, { type: "touch", gesture: { tag: "media", action: "toggle" } });
+        check(played.commands.some(command => command.to === "media" && command.action === "toggle"),
+            "Play commands the returned player");
 
         let pin = Island.createInitialState();
         pin = Island.step(pin, { type: "touch", at: 1000, gesture: { tag: "enter" } }).state;
