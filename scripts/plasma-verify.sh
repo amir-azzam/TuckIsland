@@ -27,22 +27,26 @@ podman run --rm \
   "$IMAGE" \
   bash -euo pipefail -c '
     QML_BIN="$(command -v qml6 || command -v qml || echo /usr/lib64/qt6/bin/qml)"
+    QMLTEST_BIN="$(command -v qmltestrunner-qt6 || command -v qmltestrunner || echo /usr/lib64/qt6/bin/qmltestrunner)"
     QMLLINT_BIN="$(command -v qmllint-qt6 || command -v qmllint || echo /usr/lib64/qt6/bin/qmllint)"
 
-    echo "[plasma 1/4] sync check"
+    echo "[plasma 1/5] sync check"
     node scripts/sync-plasma-core.mjs --check
 
-    echo "[plasma 2/4] kpackagetool6 install test"
+    echo "[plasma 2/5] kpackagetool6 install test"
     TMP_XDG="$(mktemp -d)"
     trap "rm -rf \"$TMP_XDG\"" EXIT
     XDG_DATA_HOME="$TMP_XDG" kpackagetool6 -t Plasma/Applet -i plasma/package
     XDG_DATA_HOME="$TMP_XDG" kpackagetool6 -t Plasma/Applet --show io.github.amir_azzam.tuckisland
     XDG_DATA_HOME="$TMP_XDG" kpackagetool6 -t Plasma/Applet -r io.github.amir_azzam.tuckisland
 
-    echo "[plasma 3/4] Qt 6 QJSEngine core test suite"
+    echo "[plasma 3/5] Qt 6 QJSEngine core test suite"
     timeout 30 "$QML_BIN" scripts/plasma-test.qml
 
-    echo "[plasma 4/4] Offscreen Qt 6 screenshots"
+    echo "[plasma 4/5] Qt 6 widget interaction tests"
+    timeout 60 "$QMLTEST_BIN" -input scripts/plasma-ui-test.qml
+
+    echo "[plasma 5/5] Offscreen Qt 6 screenshots"
     timeout 45 "$QML_BIN" scripts/plasma-screenshot.qml
 
     if [[ -x "$QMLLINT_BIN" ]]; then

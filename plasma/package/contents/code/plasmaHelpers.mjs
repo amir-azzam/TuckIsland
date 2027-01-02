@@ -1,4 +1,5 @@
 import { glyphFor, GLYPHS } from './glyphs.mjs';
+import { PAGES } from './tokens.mjs';
 
 const MONTHS = Object.freeze([
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -39,6 +40,58 @@ export function glyphName(source, fallback = 'bell') {
     if (ICON_ALIASES[key])
         return ICON_ALIASES[key];
     return GLYPH_SET.has(fallback) ? fallback : 'bell';
+}
+
+export function overlayKind(face) {
+    const tag = face ? face.tag : 'idle';
+    if (PAGES.includes(tag))
+        return 'card';
+    return tag === 'notice' || tag === 'elapsed' ? 'banner' : '';
+}
+
+export function routeFace(shown, face) {
+    const kind = overlayKind(face);
+    return {
+        pill: kind === '' ? face : shown.pill,
+        card: kind === 'card' ? face : shown.card,
+    };
+}
+
+export function bannerLingers(previousKind, nextKind) {
+    return previousKind === 'banner' && nextKind === '';
+}
+
+export function overlayAnchorPoint(edge, body) {
+    const middleX = body.x + (body.width - 1) / 2;
+    const middleY = body.y + (body.height - 1) / 2;
+    if (edge === 'bottom')
+        return { x: middleX, y: body.y + body.height };
+    if (edge === 'left')
+        return { x: body.x - 1, y: middleY };
+    if (edge === 'right')
+        return { x: body.x + body.width, y: middleY };
+    return { x: middleX, y: body.y };
+}
+
+export function overlayPlacement(edge, stage, item) {
+    const centerX = (stage.width - item.width) / 2;
+    const centerY = (stage.height - item.height) / 2;
+    if (edge === 'bottom')
+        return { x: centerX, y: stage.height - item.height };
+    if (edge === 'left')
+        return { x: 0, y: centerY };
+    if (edge === 'right')
+        return { x: stage.width - item.width, y: centerY };
+    return { x: centerX, y: 0 };
+}
+
+export function readNotice(model, roles) {
+    const index = model.index(0, 0);
+    const title = String(model.data(index, roles.summary) || '');
+    const body = String(model.data(index, roles.body) || '');
+    if (!title && !body)
+        return null;
+    return { app: String(model.data(index, roles.app) || 'Notification'), title, body };
 }
 
 export function glyphUrl(source, fallback = 'bell') {

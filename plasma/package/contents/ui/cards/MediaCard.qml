@@ -18,6 +18,7 @@ Item {
     signal seekRequested(real nextPositionUs)
     signal volumeChanged(real value)
     signal volumeMuteToggled()
+    signal holdChanged(bool active)
 
     readonly property bool hasMedia: Boolean(media && (media.title || media.artist || media.playing))
     readonly property bool seekable: Boolean(media && media.canSeek && lengthUs > 0)
@@ -125,6 +126,7 @@ Item {
                         value: mediaCard.lengthUs > 0 ? mediaCard.positionUs / mediaCard.lengthUs : 0
                         maxValue: 1
                         accessibleLabel: "Seek"
+                        onHoldChanged: active => mediaCard.holdChanged(active)
                         onCommitted: fraction => mediaCard.seekRequested(Math.round(fraction * mediaCard.lengthUs))
                     }
 
@@ -215,11 +217,12 @@ Item {
 
             IslandSlider {
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 76
+                width: parent.width - 80
                 value: mediaCard.volumeMuted ? 0 : mediaCard.volumeValue
                 maxValue: 1
                 warningTone: mediaCard.volumeValue > 1
                 accessibleLabel: "Volume"
+                onHoldChanged: active => mediaCard.holdChanged(active)
                 onMoved: nextValue => mediaCard.volumeChanged(nextValue)
                 onCommitted: nextValue => mediaCard.volumeChanged(nextValue)
             }

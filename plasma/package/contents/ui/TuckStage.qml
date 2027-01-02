@@ -11,6 +11,7 @@ Item {
     property string overrideAnimation: "auto"
     property real pillWidth: 128
     property bool peeking: false
+    property bool allowPeek: true
 
     property var engine: null
     property real lastTickMs: 0
@@ -27,15 +28,25 @@ Item {
         return engine;
     }
 
+    function peekSafe(animation) {
+        return !allowPeek && animation === "sneak" ? "smile" : animation;
+    }
+
+    function settlePeek(tuck) {
+        if (!allowPeek && tuck.name === "sneak")
+            tuck.play("smile");
+    }
+
     function applyCue(restart) {
         const tuck = ensureEngine();
         const wanted = overrideAnimation !== "auto" && TuckEngine.TUCK_ANIMS.includes(overrideAnimation)
             ? overrideAnimation
             : (cue === "auto" ? null : cue);
-        tuck.follow(wanted, {
+        tuck.follow(peekSafe(wanted), {
             held: overrideAnimation === "auto",
             restart: Boolean(restart),
         });
+        settlePeek(tuck);
         if (!animationsEnabled) {
             if (stillPose !== tuck.cue || restart) {
                 stillPose = tuck.cue;
@@ -51,6 +62,7 @@ Item {
     function advanceBy(seconds) {
         const tuck = ensureEngine();
         tuck.advance(seconds);
+        settlePeek(tuck);
         peeking = tuck.isPeeking();
         canvas.requestPaint();
     }
@@ -58,12 +70,15 @@ Item {
     function snapPose(animation, seconds) {
         const tuck = ensureEngine();
         const wanted = animation === "auto" ? null : animation;
-        tuck.follow(wanted, { held: false, restart: true });
+        tuck.follow(peekSafe(wanted), { held: false, restart: true });
+        settlePeek(tuck);
         if (seconds > 0) {
             const steps = Math.ceil(seconds / 0.05);
             const dt = seconds / steps;
-            for (let i = 0; i < steps; i++)
+            for (let i = 0; i < steps; i++) {
                 tuck.advance(dt);
+                settlePeek(tuck);
+            }
         } else {
             tuck.snap();
         }
@@ -87,6 +102,7 @@ Item {
     onCueChanged: applyCue(false)
     onOverrideAnimationChanged: applyCue(true)
     onAnimationsEnabledChanged: applyCue(false)
+    onAllowPeekChanged: applyCue(true)
     onPillWidthChanged: canvas.requestPaint()
 
     Timer {

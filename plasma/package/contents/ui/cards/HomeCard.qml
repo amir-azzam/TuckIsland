@@ -26,9 +26,11 @@ Item {
     signal volumeMuteToggled()
     signal brightnessChanged(real value)
     signal togglePressed(string tileId)
+    signal holdChanged(bool active)
 
+    readonly property bool layoutAvailable: Boolean(layoutInfo && layoutInfo.available)
     readonly property var timeParts: Helpers.formatTimeParts(minuteTimestamp, clock24h)
-    readonly property int cardHeight: floor === 1 ? (brightnessAvailable ? 296 : 264) : 212
+    readonly property int cardHeight: floor === 1 ? (brightnessAvailable ? 276 : 244) : 212
 
     implicitWidth: 360
     implicitHeight: cardHeight
@@ -81,7 +83,7 @@ Item {
         id: controlFloor
         anchors.fill: parent
         anchors.leftMargin: 16
-        anchors.rightMargin: 20
+        anchors.rightMargin: 16
         anchors.topMargin: 16
         anchors.bottomMargin: 16
         spacing: 8
@@ -92,9 +94,11 @@ Item {
             height: 32
 
             Row {
+                id: identityGroup
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
+                visible: homeCard.batteryInfo !== null || homeCard.layoutAvailable
 
                 Row {
                     spacing: 4
@@ -118,7 +122,7 @@ Item {
                 }
 
                 IslandButton {
-                    visible: Boolean(homeCard.layoutInfo && homeCard.layoutInfo.available)
+                    visible: homeCard.layoutAvailable
                     text: homeCard.layoutInfo ? homeCard.layoutInfo.label : ""
                     compact: true
                     iconOnly: false
@@ -131,7 +135,10 @@ Item {
             }
 
             Row {
-                x: Math.round(parent.width * 0.34)
+                id: utilityGroup
+                x: identityGroup.visible
+                    ? Math.round((identityGroup.width + sessionGroup.x - width) / 2)
+                    : 0
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
 
@@ -157,6 +164,7 @@ Item {
             }
 
             Row {
+                id: sessionGroup
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
@@ -241,11 +249,12 @@ Item {
 
                 IslandSlider {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 76
+                    width: parent.width - 80
                     value: homeCard.volumeMuted ? 0 : homeCard.volumeValue
                     maxValue: 1
                     warningTone: homeCard.volumeValue > 1
                     accessibleLabel: "Volume"
+                    onHoldChanged: active => homeCard.holdChanged(active)
                     onMoved: nextValue => homeCard.volumeChanged(nextValue)
                     onCommitted: nextValue => homeCard.volumeChanged(nextValue)
                 }
@@ -281,10 +290,11 @@ Item {
 
                 IslandSlider {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 76
+                    width: parent.width - 80
                     value: homeCard.brightnessValue
                     maxValue: 1
                     accessibleLabel: "Brightness"
+                    onHoldChanged: active => homeCard.holdChanged(active)
                     onMoved: nextValue => homeCard.brightnessChanged(nextValue)
                     onCommitted: nextValue => homeCard.brightnessChanged(nextValue)
                 }

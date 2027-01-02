@@ -140,6 +140,99 @@ QtObject {
         const layout = Geometry.computeLayout({ tag: "idle" }, { monitorX: 0, monitorY: 0, monitorWidth: 1920, scaleFactor: 1 });
         check(layout.width === 128 && layout.height === 28, "geometry computes idle layout");
 
+        let held = Island.createInitialState();
+        const drive = (at, event) => {
+            const result = Island.step(held, Object.assign({ at: at }, event));
+            held = result.state;
+            return result.face;
+        };
+        const gesture = (at, value) => drive(at, { type: "touch", gesture: value });
+        gesture(1000, { tag: "enter" });
+        check(drive(1300, { type: "wake" }).tag === "home", "hover opens the card");
+        gesture(1400, { tag: "hold", active: true });
+        gesture(1500, { tag: "leave" });
+        check(drive(9000, { type: "wake" }).tag === "home", "slider drag hold keeps the card open outside it");
+        gesture(9100, { tag: "hold", active: false });
+        check(drive(9600, { type: "wake" }).tag === "idle", "card closes after the drag ends outside it");
+
+        let shown = { pill: { tag: "idle" }, card: { tag: "home", floor: 0 } };
+        let state = Island.createInitialState();
+        const peek = Island.step(state, { type: "touch", at: 100, gesture: { tag: "enter" } });
+        shown = Helpers.routeFace(shown, peek.face);
+        check(shown.pill.tag === "peek" && Helpers.overlayKind(peek.face) === "", "peek stays on the compact pill");
+        state = Island.step(peek.state, { type: "touch", at: 200, gesture: { tag: "toggle" } }).state;
+        for (const page of ["calendar", "apps", "home", "media", "notifications", "utility", "settings"]) {
+            const turned = Island.step(state, { type: "touch", at: 300, gesture: { tag: "open", kind: page } });
+            state = turned.state;
+            shown = Helpers.routeFace(shown, turned.face);
+            check(shown.card.tag === page && shown.pill.tag === "peek", `${page} routes to the popup, not the pill`);
+        }
+        check(Helpers.overlayKind({ tag: "notice" }) === "banner" && Helpers.overlayKind({ tag: "elapsed" }) === "banner",
+            "tall faces route to the banner");
+
+        const playerless = Island.step(Island.step(initial,
+            { type: "touch", at: 1000, gesture: { tag: "toggle" } }).state,
+            { type: "touch", at: 1100, gesture: { tag: "hold", active: true } }).state;
+        const dropped = Island.step(playerless, { type: "sense", at: 2000, signal: { tag: "media", media: null } });
+        check(playerless.held && !dropped.state.held, "an empty media signal would drop the slider hold");
+
+        let player = Island.createInitialState();
+        const feed = (at, event) => {
+            const result = Island.step(player, Object.assign({ at: at }, event));
+            player = result.state;
+            return result;
+        };
+        const paused = title => ({ id: "org.mpris.MediaPlayer2.demo", title: title, playing: false, canPlay: true, canPause: true });
+        feed(1000, { type: "sense", signal: { tag: "media", media: paused("Track A") } });
+        check(feed(46000, { type: "wake" }).state.media === null, "a paused track expires");
+        feed(47000, { type: "sense", signal: { tag: "media", media: null } });
+        const returned = feed(48000, { type: "sense", signal: { tag: "media", media: paused("Track B") } });
+        check(returned.face.tag === "compact-media" && returned.face.media.title === "Track B",
+            "a player that returns paused shows on the pill");
+        feed(49000, { type: "touch", gesture: { tag: "enter" } });
+        check(feed(49300, { type: "wake" }).face.tag === "media", "hover opens Now Playing for the returned player");
+        const played = feed(49800, { type: "touch", gesture: { tag: "media", action: "toggle" } });
+        check(played.commands.some(command => command.to === "media" && command.action === "toggle"),
+            "Play commands the returned player");
+
+        let pin = Island.createInitialState();
+        pin = Island.step(pin, { type: "touch", at: 1000, gesture: { tag: "enter" } }).state;
+        pin = Island.step(pin, { type: "wake", at: 1300 }).state;
+        check(pin.open === "home" && !pin.pinned, "hover opens an unpinned card");
+        pin = Island.step(pin, { type: "touch", at: 1400, gesture: { tag: "press", target: "card" } }).state;
+        pin = Island.step(pin, { type: "touch", at: 1600, gesture: { tag: "leave" } }).state;
+        const stays = Island.step(pin, { type: "wake", at: 9000 });
+        check(stays.state.pinned && stays.face.tag === "home", "a card press pins the card past pointer exit");
+        const escaped = Island.step(stays.state, { type: "touch", at: 9100, gesture: { tag: "close" } });
+        check(escaped.face.tag === "idle", "Escape and outside click close a pinned card");
+
+        check(Helpers.bannerLingers("banner", ""), "a leaving banner lingers to animate out");
+        check(!Helpers.bannerLingers("card", "") && !Helpers.bannerLingers("", "") && !Helpers.bannerLingers("banner", "card"),
+            "closing a card never shows the banner window");
+
+        const body = { x: 10, y: 2, width: 128, height: 28 };
+        const anchor = edge => Helpers.overlayAnchorPoint(edge, body);
+        check(anchor("top").y === 2, "top panel popup starts at the pill top");
+        check(anchor("bottom").y === 30, "bottom panel popup ends flush with the pill bottom");
+        check(anchor("left").x === 9 && anchor("left").y === 15.5, "left panel popup opens inward");
+        check(anchor("right").x === 138 && anchor("right").y === 15.5, "right panel popup opens inward");
+
+        const stage = { width: 360, height: 232 };
+        const small = { width: 128, height: 28 };
+        const place = edge => Helpers.overlayPlacement(edge, stage, small);
+        check(place("top").x === 116 && place("top").y === 0, "top popup hangs from the stage top");
+        check(place("bottom").y === 204, "bottom popup sits on the stage bottom");
+        check(place("left").x === 0 && place("left").y === 102, "left popup starts at the panel side");
+        check(place("right").x === 232 && place("right").y === 102, "right popup ends at the panel side");
+
+        const values = { 0: "Build complete", 266: "All checks passed", 270: "CI" };
+        const model = { index: () => 0, data: (_index, role) => values[role] ?? "" };
+        const notice = Helpers.readNotice(model, { app: 270, summary: 0, body: 266 });
+        check(notice.app === "CI" && notice.title === "Build complete" && notice.body === "All checks passed",
+            "notices are read through the given roles");
+        check(Helpers.readNotice({ index: () => 0, data: () => "" }, { app: 270, summary: 0, body: 266 }) === null,
+            "an empty notice is skipped");
+
         console.log(`qt6-qml-core: ${passed}/${passed + failed} passed`);
         Qt.exit(failed > 0 ? 1 : 0);
     }

@@ -55,37 +55,60 @@ Rectangle {
     signal clipsCleared()
     signal utilityWidgetSelected(string widget)
     signal openAllSettingsRequested()
+    signal pinRequested()
+    signal holdChanged(bool active)
     signal wheelNavigated(int deltaX, int deltaY)
-    signal hoveredChanged(bool hovering)
 
+    property bool open: true
+    property real restWidth: 128
+    property real restHeight: 28
+    property real restRadius: 14
+    property real openness: open ? 1 : 0
+    property real faceHeight: fullHeight
+    readonly property alias hovered: hover.hovered
+    readonly property int fullWidth: 360
+    readonly property int fullHeight: bodyHeight + 20
+    readonly property real stageHeight: Math.max(fullHeight, Math.ceil(faceHeight))
     readonly property int bodyHeight: activePage === "home" && homeFloor === 1
-        ? (brightnessAvailable ? 296 : 264)
+        ? (brightnessAvailable ? 276 : 244)
         : 212
 
-    implicitWidth: 360
-    implicitHeight: bodyHeight + 20
-    width: 360
-    height: bodyHeight + 20
-    radius: 24
+    readonly property real contentOpacity: Math.max(0, openness * 2 - 1)
+
+    implicitWidth: fullWidth
+    implicitHeight: fullHeight
+    width: restWidth + (fullWidth - restWidth) * openness
+    height: restHeight + (faceHeight - restHeight) * openness
+    radius: restRadius + (24 - restRadius) * openness
     color: "#000000"
     border.width: 1
-    border.color: Qt.rgba(1, 1, 1, 0.14)
+    border.color: "#242424"
     clip: true
 
-    Behavior on height {
+    Behavior on openness {
         enabled: card.animationsEnabled
         NumberAnimation {
-            duration: 260
-            easing.type: Easing.OutQuad
+            duration: card.open ? 260 : 200
+            easing.type: Easing.OutCubic
         }
+    }
+
+    Behavior on faceHeight {
+        enabled: card.animationsEnabled && card.openness > 0
+        NumberAnimation {
+            duration: 220
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    HoverHandler {
+        id: hover
     }
 
     MouseArea {
         anchors.fill: parent
-        hoverEnabled: true
-        acceptedButtons: Qt.NoButton
-        onEntered: card.hoveredChanged(true)
-        onExited: card.hoveredChanged(false)
+        acceptedButtons: Qt.LeftButton
+        onClicked: card.pinRequested()
         onWheel: wheel => {
             card.wheelNavigated(wheel.angleDelta.x, wheel.angleDelta.y);
             wheel.accepted = true;
@@ -95,8 +118,9 @@ Rectangle {
     Item {
         id: pageStack
         anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: card.fullWidth
+        opacity: card.contentOpacity
         height: card.bodyHeight
 
         MonthCard {
@@ -139,6 +163,7 @@ Rectangle {
             onVolumeMuteToggled: card.volumeMuteToggled()
             onBrightnessChanged: value => card.brightnessChanged(value)
             onTogglePressed: tileId => card.togglePressed(tileId)
+            onHoldChanged: active => card.holdChanged(active)
         }
 
         MediaCard {
@@ -155,6 +180,7 @@ Rectangle {
             onSeekRequested: pos => card.seekRequested(pos)
             onVolumeChanged: value => card.volumeChanged(value)
             onVolumeMuteToggled: card.volumeMuteToggled()
+            onHoldChanged: active => card.holdChanged(active)
         }
 
         NotificationsCard {
@@ -178,6 +204,7 @@ Rectangle {
             clips: card.clips
             animationsEnabled: card.animationsEnabled
             onTimerAction: (action, minutes) => card.timerAction(action, minutes)
+            onKeyboardRequested: card.pinRequested()
             onTodoAdded: text => card.todoAdded(text)
             onTodoToggled: id => card.todoToggled(id)
             onTodoCleared: card.todoCleared()
@@ -198,6 +225,7 @@ Rectangle {
     Row {
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
+        opacity: card.contentOpacity
         height: 20
         spacing: 0
 

@@ -69,7 +69,7 @@ jobs:
     container: registry.fedoraproject.org/fedora:43
     steps:
       - name: Install Plasma 6 test dependencies
-        run: dnf install -y --setopt=install_weak_deps=False bash git-core nodejs zip unzip kf6-kpackage libplasma qt6-qtdeclarative qt6-qtdeclarative-devel
+        run: dnf install -y --setopt=install_weak_deps=False bash git-core nodejs zip unzip kf6-kpackage libplasma qt6-qtdeclarative qt6-qtdeclarative-devel qt6-qtsvg kf6-kirigami
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -82,6 +82,8 @@ jobs:
           XDG_DATA_HOME="$TMP_XDG" kpackagetool6 -t Plasma/Applet --show io.github.amir_azzam.tuckisland
           QML_BIN="$(command -v qml6 || command -v qml || echo /usr/lib64/qt6/bin/qml)"
           QT_QPA_PLATFORM=offscreen "$QML_BIN" scripts/plasma-test.qml
+          QMLTEST_BIN="$(command -v qmltestrunner-qt6 || command -v qmltestrunner || echo /usr/lib64/qt6/bin/qmltestrunner)"
+          QT_QPA_PLATFORM=offscreen "$QMLTEST_BIN" -input scripts/plasma-ui-test.qml
 
   windows-rust:
     runs-on: windows-latest
