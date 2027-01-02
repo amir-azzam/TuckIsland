@@ -170,6 +170,53 @@ QtObject {
         check(Helpers.overlayKind({ tag: "notice" }) === "banner" && Helpers.overlayKind({ tag: "elapsed" }) === "banner",
             "tall faces route to the banner");
 
+        const playerless = Island.step(Island.step(initial,
+            { type: "touch", at: 1000, gesture: { tag: "toggle" } }).state,
+            { type: "touch", at: 1100, gesture: { tag: "hold", active: true } }).state;
+        const dropped = Island.step(playerless, { type: "sense", at: 2000, signal: { tag: "media", media: null } });
+        check(playerless.held && !dropped.state.held, "an empty media signal would drop the slider hold");
+        check(!Helpers.relaysMedia(playerless.media, null), "no player means no media signal during a hold");
+        check(Helpers.relaysMedia(null, { id: "a" }) && Helpers.relaysMedia({ id: "a" }, null),
+            "a new player and a vanished player are still relayed");
+
+        let pin = Island.createInitialState();
+        pin = Island.step(pin, { type: "touch", at: 1000, gesture: { tag: "enter" } }).state;
+        pin = Island.step(pin, { type: "wake", at: 1300 }).state;
+        check(pin.open === "home" && !pin.pinned, "hover opens an unpinned card");
+        pin = Island.step(pin, { type: "touch", at: 1400, gesture: { tag: "press", target: "card" } }).state;
+        pin = Island.step(pin, { type: "touch", at: 1600, gesture: { tag: "leave" } }).state;
+        const stays = Island.step(pin, { type: "wake", at: 9000 });
+        check(stays.state.pinned && stays.face.tag === "home", "a card press pins the card past pointer exit");
+        const escaped = Island.step(stays.state, { type: "touch", at: 9100, gesture: { tag: "close" } });
+        check(escaped.face.tag === "idle", "Escape and outside click close a pinned card");
+
+        check(Helpers.bannerLingers("banner", ""), "a leaving banner lingers to animate out");
+        check(!Helpers.bannerLingers("card", "") && !Helpers.bannerLingers("", "") && !Helpers.bannerLingers("banner", "card"),
+            "closing a card never shows the banner window");
+
+        const body = { x: 10, y: 2, width: 128, height: 28 };
+        const anchor = edge => Helpers.overlayAnchorPoint(edge, body);
+        check(anchor("top").y === 2, "top panel popup starts at the pill top");
+        check(anchor("bottom").y === 30, "bottom panel popup ends flush with the pill bottom");
+        check(anchor("left").x === 9 && anchor("left").y === 15.5, "left panel popup opens inward");
+        check(anchor("right").x === 138 && anchor("right").y === 15.5, "right panel popup opens inward");
+
+        const stage = { width: 360, height: 232 };
+        const small = { width: 128, height: 28 };
+        const place = edge => Helpers.overlayPlacement(edge, stage, small);
+        check(place("top").x === 116 && place("top").y === 0, "top popup hangs from the stage top");
+        check(place("bottom").y === 204, "bottom popup sits on the stage bottom");
+        check(place("left").x === 0 && place("left").y === 102, "left popup starts at the panel side");
+        check(place("right").x === 232 && place("right").y === 102, "right popup ends at the panel side");
+
+        const values = { 0: "Build complete", 266: "All checks passed", 270: "CI" };
+        const model = { index: () => 0, data: (_index, role) => values[role] ?? "" };
+        const notice = Helpers.readNotice(model, { app: 270, summary: 0, body: 266 });
+        check(notice.app === "CI" && notice.title === "Build complete" && notice.body === "All checks passed",
+            "notices are read through the given roles");
+        check(Helpers.readNotice({ index: () => 0, data: () => "" }, { app: 270, summary: 0, body: 266 }) === null,
+            "an empty notice is skipped");
+
         console.log(`qt6-qml-core: ${passed}/${passed + failed} passed`);
         Qt.exit(failed > 0 ? 1 : 0);
     }

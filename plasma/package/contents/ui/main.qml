@@ -35,6 +35,15 @@ PlasmoidItem {
     readonly property string overlayKind: Helpers.overlayKind(currentFace)
     readonly property bool inPanel: Plasmoid.formFactor === PlasmaCore.Types.Horizontal
         || Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    readonly property string panelEdge: {
+        if (Plasmoid.location === PlasmaCore.Types.BottomEdge)
+            return "bottom";
+        if (Plasmoid.location === PlasmaCore.Types.LeftEdge)
+            return "left";
+        return Plasmoid.location === PlasmaCore.Types.RightEdge ? "right" : "top";
+    }
+    readonly property bool sidePanel: panelEdge === "left" || panelEdge === "right"
     readonly property bool ownsPanel: {
         const host = Plasmoid.containment;
         return inPanel && Boolean(host) && host.applets.length === 1 && host.applets[0] === Plasmoid;
@@ -45,6 +54,8 @@ PlasmoidItem {
         || (cardOverlay.visible && cardView.hovered)
         || (bannerOverlay.visible && bannerView.hovered)
     readonly property real slotWidth: ownsPanel ? 280 : pillView.implicitWidth
+    readonly property real slotHeight: pillView.implicitHeight + 8
+    property string shownOverlayKind: ""
     property var pillFace: ({ tag: "idle" })
     property var cardFace: ({ tag: "home", floor: 0 })
     property bool pointerReported: false
@@ -52,21 +63,28 @@ PlasmoidItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     Plasmoid.constraintHints: Plasmoid.CanFillArea
 
-    implicitWidth: slotWidth
-    implicitHeight: 32
-    Layout.minimumWidth: slotWidth
-    Layout.preferredWidth: slotWidth
-    Layout.maximumWidth: slotWidth
-    Layout.minimumHeight: 28
-    Layout.preferredHeight: 32
+    implicitWidth: vertical ? 32 : slotWidth
+    implicitHeight: vertical ? slotHeight : 32
+    Layout.minimumWidth: vertical ? 22 : slotWidth
+    Layout.preferredWidth: vertical ? -1 : slotWidth
+    Layout.maximumWidth: vertical ? -1 : slotWidth
+    Layout.minimumHeight: vertical ? slotHeight : 28
+    Layout.preferredHeight: vertical ? slotHeight : 32
+    Layout.maximumHeight: vertical ? slotHeight : -1
     Layout.fillWidth: false
     Layout.fillHeight: false
+
+    PanelSettle {
+        id: panelSettle
+        hostWidth: root.Window.width
+        hostHeight: root.Window.height
+    }
 
     Binding {
         target: Plasmoid.containment
         property: "backgroundHints"
         value: PlasmaCore.Types.NoBackground
-        when: root.ownsPanel && !root.panelEditing
+        when: root.ownsPanel && !root.panelEditing && panelSettle.settled
         restoreMode: Binding.RestoreBindingOrValue
     }
 
@@ -217,7 +235,10 @@ PlasmoidItem {
         enableOsd: Plasmoid.configuration.enableOsd
         enablePower: Plasmoid.configuration.enablePower
         enableBluetooth: Plasmoid.configuration.enableBluetooth
-        onMediaUpdated: media => root.sendSignal({ tag: "media", media: media })
+        onMediaUpdated: media => {
+            if (Helpers.relaysMedia(root.currentState.media, media))
+                root.sendSignal({ tag: "media", media: media });
+        }
         onLevelObserved: (icon, label, value, percent) => {
             root.sendSignal({ tag: "level", icon: icon, label: label, value: value, percent: percent });
         }
@@ -326,7 +347,9 @@ PlasmoidItem {
         id: pillView
         anchors.centerIn: parent
         face: root.pillFace
-        maxHeight: root.inPanel ? root.height : 72
+        vertical: root.vertical
+        maxWidth: root.width
+        maxHeight: root.inPanel && !root.vertical ? root.height : 72
         enableTuck: Plasmoid.configuration.enableTuck
         allowPeek: !root.inPanel
         tuckOverride: Plasmoid.configuration.tuckAnimation || "auto"
@@ -340,9 +363,14 @@ PlasmoidItem {
 
     Item {
         id: overlayAnchor
-        readonly property bool growsUp: Plasmoid.location === PlasmaCore.Types.BottomEdge
-        anchors.horizontalCenter: pillView.horizontalCenter
-        y: pillView.y + pillView.bodyY + (growsUp ? pillView.pillHeight - 1 : 0)
+        readonly property var point: Helpers.overlayAnchorPoint(root.panelEdge, {
+            x: pillView.x + pillView.bodyX,
+            y: pillView.y + pillView.bodyY,
+            width: pillView.pillWidth,
+            height: pillView.pillHeight,
+        })
+        x: point.x
+        y: point.y
         width: 1
         height: 1
     }
@@ -350,7 +378,7 @@ PlasmoidItem {
     PlasmaCore.Dialog {
         id: cardOverlay
         type: PlasmaCore.Dialog.Notification
-        location: PlasmaCore.Types.Floating
+        location: root.sidePanel ? Plasmoid.location : PlasmaCore.Types.Floating
         backgroundHints: PlasmaCore.Dialog.NoBackground
         flags: root.currentState.pinned ? Qt.Dialog : Qt.Dialog | Qt.WindowDoesNotAcceptFocus
         hideOnWindowDeactivate: true
@@ -366,9 +394,9 @@ PlasmoidItem {
 
             ExpandedCard {
                 id: cardView
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: overlayAnchor.growsUp ? undefined : parent.top
-                anchors.bottom: overlayAnchor.growsUp ? parent.bottom : undefined
+                readonly property var spot: Helpers.overlayPlacement(root.panelEdge, parent, cardView)
+                x: spot.x
+                y: spot.y
                 open: root.overlayKind === "card"
                 restWidth: pillView.pillWidth
                 restHeight: pillView.pillHeight
@@ -446,7 +474,7 @@ PlasmoidItem {
                     if (cfg)
                         cfg.trigger();
                 }
-                onKeyboardRequested: {
+                onPinRequested: {
                     root.sendGesture({ tag: "press", target: "card" });
                     cardOverlay.requestActivate();
                 }
@@ -459,7 +487,7 @@ PlasmoidItem {
     PlasmaCore.Dialog {
         id: bannerOverlay
         type: PlasmaCore.Dialog.Notification
-        location: PlasmaCore.Types.Floating
+        location: root.sidePanel ? Plasmoid.location : PlasmaCore.Types.Floating
         backgroundHints: PlasmaCore.Dialog.NoBackground
         flags: Qt.WindowDoesNotAcceptFocus
         visualParent: overlayAnchor
@@ -471,9 +499,10 @@ PlasmoidItem {
 
             IslandPill {
                 id: bannerView
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: overlayAnchor.growsUp ? undefined : parent.top
-                anchors.bottom: overlayAnchor.growsUp ? parent.bottom : undefined
+                width: root.sidePanel ? pillWidth : implicitWidth
+                readonly property var spot: Helpers.overlayPlacement(root.panelEdge, parent, bannerView)
+                x: spot.x
+                y: spot.y
                 enableTuck: false
                 face: root.overlayKind === "banner" ? root.currentFace : root.pillFace
             }
@@ -486,9 +515,10 @@ PlasmoidItem {
     }
 
     onOverlayKindChanged: {
-        if (overlayKind === "")
+        if (Helpers.bannerLingers(shownOverlayKind, overlayKind))
             bannerSettle.restart();
         else
             bannerSettle.stop();
+        shownOverlayKind = overlayKind;
     }
 }

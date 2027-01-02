@@ -55,6 +55,23 @@ Item {
         }
     }
 
+    Component {
+        id: settleFactory
+        IslandUI.PanelSettle {
+            delay: 60
+        }
+    }
+
+    Component {
+        id: sourcesFactory
+        IslandUI.PlasmaSources {}
+    }
+
+    SignalSpy {
+        id: pinSpy
+        signalName: "pinRequested"
+    }
+
     SignalSpy {
         id: hoverSpy
         signalName: "hoveredChanged"
@@ -162,6 +179,73 @@ Item {
             compare(holdSpy.signalArguments[1][0], false);
             mouseRelease(stage, 100, 12);
             holdSpy.target = null;
+        }
+
+        function test_backgroundClickAsksToPin() {
+            const card = createTemporaryObject(cardFactory, stage, { activePage: "home", homeFloor: 0 });
+            waitForRendering(card);
+            pinSpy.target = card;
+            pinSpy.clear();
+            mouseClick(card, 30, 30);
+            compare(pinSpy.count, 1);
+            card.homeFloor = 1;
+            waitForRendering(card);
+            mouseClick(findByLabel(card, "Mute volume"));
+            mouseClick(findByLabel(card, "Volume"));
+            compare(pinSpy.count, 1);
+            pinSpy.target = null;
+        }
+
+        function test_shrinkingCardIsNeverCutOff() {
+            const card = createTemporaryObject(cardFactory, stage, { activePage: "home", homeFloor: 1, animationsEnabled: true });
+            tryCompare(card, "height", 296);
+            card.homeFloor = 0;
+            let samples = 0;
+            while (card.height > 232 && samples < 100) {
+                verify(card.stageHeight >= card.height, `stage ${card.stageHeight} below card ${card.height}`);
+                samples++;
+                wait(10);
+            }
+            verify(samples > 3, `only ${samples} samples`);
+            tryCompare(card, "height", 232);
+            compare(card.stageHeight, 232);
+        }
+
+        function test_verticalPanelPillFitsItsWidth_data() {
+            return [
+                { tag: "idle", face: { tag: "idle" }, height: 28 },
+                { tag: "media", face: { tag: "compact-media", media: { playing: true } }, height: 28 },
+                { tag: "timer", face: { tag: "compact-timer", countdown: { running: true, remainingMs: 60000 } }, height: 28 },
+                { tag: "split", face: { tag: "split", media: { playing: true }, countdown: { running: true, remainingMs: 60000 } }, height: 52 },
+                { tag: "level", face: { tag: "level", icon: "audio-volume-high-symbolic", value: 0.5, percent: 50 }, height: 28 },
+            ];
+        }
+
+        function test_verticalPanelPillFitsItsWidth(data) {
+            for (const width of [32, 48]) {
+                const pill = createTemporaryObject(pillFactory, stage, { vertical: true, maxWidth: width, face: data.face });
+                verify(pill.implicitWidth <= width, `${pill.implicitWidth} wider than ${width}`);
+                verify(pill.pillWidth <= width, `${pill.pillWidth} wider than ${width}`);
+                compare(pill.pillHeight, data.height);
+            }
+        }
+
+        function test_panelBackgroundWaitsForAStableSize() {
+            const settle = createTemporaryObject(settleFactory, stage, { hostWidth: 48, hostHeight: 48 });
+            compare(settle.settled, false);
+            tryCompare(settle, "settled", true);
+            settle.hostWidth = 310;
+            compare(settle.settled, false);
+            tryCompare(settle, "settled", true);
+        }
+
+        function test_notificationRolesComeFromPlasma() {
+            const sources = createTemporaryObject(sourcesFactory, stage);
+            if (!sources.notifyBridge)
+                skip("org.kde.notificationmanager is not installed");
+            compare(sources.notifyBridge.roles.summary, 0);
+            compare(sources.notifyBridge.roles.body, 266);
+            compare(sources.notifyBridge.roles.app, 270);
         }
 
         function test_headerWithoutBatteryOrKeyboardAlignsLeft() {

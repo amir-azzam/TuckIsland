@@ -55,7 +55,7 @@ Rectangle {
     signal clipsCleared()
     signal utilityWidgetSelected(string widget)
     signal openAllSettingsRequested()
-    signal keyboardRequested()
+    signal pinRequested()
     signal holdChanged(bool active)
     signal wheelNavigated(int deltaX, int deltaY)
 
@@ -68,7 +68,7 @@ Rectangle {
     readonly property alias hovered: hover.hovered
     readonly property int fullWidth: 360
     readonly property int fullHeight: bodyHeight + 20
-    readonly property real stageHeight: Math.max(fullHeight, heightMotion.running ? heightMotion.from : 0)
+    readonly property real stageHeight: Math.max(fullHeight, Math.ceil(faceHeight))
     readonly property int bodyHeight: activePage === "home" && homeFloor === 1
         ? (brightnessAvailable ? 276 : 244)
         : 212
@@ -96,7 +96,6 @@ Rectangle {
     Behavior on faceHeight {
         enabled: card.animationsEnabled && card.openness > 0
         NumberAnimation {
-            id: heightMotion
             duration: 220
             easing.type: Easing.OutCubic
         }
@@ -108,7 +107,8 @@ Rectangle {
 
     MouseArea {
         anchors.fill: parent
-        acceptedButtons: Qt.NoButton
+        acceptedButtons: Qt.LeftButton
+        onClicked: card.pinRequested()
         onWheel: wheel => {
             card.wheelNavigated(wheel.angleDelta.x, wheel.angleDelta.y);
             wheel.accepted = true;
@@ -204,7 +204,7 @@ Rectangle {
             clips: card.clips
             animationsEnabled: card.animationsEnabled
             onTimerAction: (action, minutes) => card.timerAction(action, minutes)
-            onKeyboardRequested: card.keyboardRequested()
+            onKeyboardRequested: card.pinRequested()
             onTodoAdded: text => card.todoAdded(text)
             onTodoToggled: id => card.todoToggled(id)
             onTodoCleared: card.todoCleared()

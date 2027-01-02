@@ -18,8 +18,12 @@ Item {
     property bool lockedSuppressed: false
     property bool allowPeek: true
     property real maxHeight: 72
+    property bool vertical: false
+    property real maxWidth: 36
     readonly property alias hovered: hover.hovered
+    readonly property alias bodyX: background.x
     readonly property alias bodyY: background.y
+    readonly property real thickness: Math.max(22, Math.min(36, maxWidth))
 
     signal clicked()
     signal dismissRequested()
@@ -33,11 +37,13 @@ Item {
         return tag === "peek" ? (face.base || "idle") : tag;
     }
     readonly property var shapeSpec: Tokens.FACES[isDropMode ? "drop" : effectiveTag] || Tokens.FACES.idle
-    readonly property real pillWidth: shapeSpec[0]
-    readonly property real pillHeight: Math.min(shapeSpec[1], Math.max(22, maxHeight))
-    readonly property real pillRadius: Math.min(shapeSpec[2], pillHeight / 2)
+    readonly property real pillWidth: vertical ? thickness : shapeSpec[0]
+    readonly property real pillHeight: vertical
+        ? (effectiveTag === "split" ? 52 : Math.min(28, thickness))
+        : Math.min(shapeSpec[1], Math.max(22, maxHeight))
+    readonly property real pillRadius: Math.min(shapeSpec[2], pillHeight / 2, pillWidth / 2)
     readonly property bool singleLine: pillHeight < 48
-    readonly property bool tuckHost: effectiveTag === "idle" || effectiveTag === "compact-media"
+    readonly property bool tuckHost: effectiveTag === "idle" || effectiveTag === "compact-media" && !vertical
     readonly property bool tuckShown: enableTuck && tuckHost && !fullscreenSuppressed && !lockedSuppressed
     readonly property bool tuckBesideMedia: enableTuck && effectiveTag === "compact-media" && !(face && face.countdown)
     readonly property string tuckCueName: {
@@ -57,7 +63,7 @@ Item {
         || effectiveTag === "elapsed" || effectiveTag === "notice"
     readonly property bool isDropMode: effectiveTag === "drop" || dropHighlight
 
-    implicitWidth: pillWidth + 16
+    implicitWidth: vertical ? pillWidth : pillWidth + 16
     implicitHeight: pillHeight
 
     function snapTuck(animation, seconds) {
@@ -117,7 +123,7 @@ Item {
             anchors.fill: parent
             anchors.leftMargin: 16
             anchors.rightMargin: 16
-            visible: pill.isCompactMode && !pill.isDropMode
+            visible: pill.isCompactMode && !pill.isDropMode && !pill.vertical
 
             Row {
                 anchors.left: parent.left
@@ -194,7 +200,7 @@ Item {
             anchors.leftMargin: 16
             anchors.rightMargin: 16
             spacing: 12
-            visible: pill.isFeedbackMode && !pill.isDropMode
+            visible: pill.isFeedbackMode && !pill.isDropMode && !pill.vertical
 
             GlyphIcon {
                 anchors.verticalCenter: parent.verticalCenter
@@ -287,7 +293,7 @@ Item {
             anchors.leftMargin: 16
             anchors.rightMargin: 16
             spacing: 12
-            visible: pill.isDropMode
+            visible: pill.isDropMode && !pill.vertical
 
             GlyphIcon {
                 anchors.verticalCenter: parent.verticalCenter
@@ -323,17 +329,49 @@ Item {
         }
     }
 
-    TuckStage {
-        id: tuckStage
-        anchors.horizontalCenter: background.horizontalCenter
+    Column {
+        anchors.centerIn: background
+        spacing: 8
+        visible: pill.vertical
+
+        GlyphIcon {
+            visible: pill.isCompactMode && !pill.isDropMode && Boolean(pill.face && pill.face.media)
+            glyph: pill.face && pill.face.media && !pill.face.media.playing ? "media-pause" : "music"
+            size: 16
+        }
+
+        GlyphIcon {
+            visible: pill.isCompactMode && !pill.isDropMode && Boolean(pill.face && pill.face.countdown)
+            glyph: pill.face && pill.face.countdown && pill.face.countdown.running ? "timer" : "media-pause"
+            size: 16
+        }
+
+        GlyphIcon {
+            visible: pill.isFeedbackMode || pill.isDropMode
+            glyph: pill.isDropMode ? "globe" : (pill.face && pill.face.icon ? pill.face.icon : "bell")
+            size: 16
+            tint: pill.toneColor(pill.face ? pill.face.tone : "")
+        }
+    }
+
+    Item {
+        anchors.left: background.left
         anchors.top: background.top
-        pillWidth: background.width
-        allowPeek: pill.allowPeek
-        active: pill.tuckShown && !pill.isDropMode
-        animationsEnabled: pill.animationsEnabled
-        cue: pill.tuckCueName
-        overrideAnimation: pill.tuckOverride
+        width: background.width
+        height: background.height
+        clip: pill.vertical
         z: 10
+
+        TuckStage {
+            id: tuckStage
+            x: pill.vertical ? 0 : (parent.width - width) / 2
+            pillWidth: pill.vertical ? background.width / 2 + 27 : background.width
+            allowPeek: pill.allowPeek
+            active: pill.tuckShown && !pill.isDropMode
+            animationsEnabled: pill.animationsEnabled
+            cue: pill.tuckCueName
+            overrideAnimation: pill.tuckOverride
+        }
     }
 
     MouseArea {

@@ -57,6 +57,47 @@ export function routeFace(shown, face) {
     };
 }
 
+export function bannerLingers(previousKind, nextKind) {
+    return previousKind === 'banner' && nextKind === '';
+}
+
+export function relaysMedia(shownMedia, media) {
+    return Boolean(media || shownMedia);
+}
+
+export function overlayAnchorPoint(edge, body) {
+    const middleX = body.x + (body.width - 1) / 2;
+    const middleY = body.y + (body.height - 1) / 2;
+    if (edge === 'bottom')
+        return { x: middleX, y: body.y + body.height };
+    if (edge === 'left')
+        return { x: body.x - 1, y: middleY };
+    if (edge === 'right')
+        return { x: body.x + body.width, y: middleY };
+    return { x: middleX, y: body.y };
+}
+
+export function overlayPlacement(edge, stage, item) {
+    const centerX = (stage.width - item.width) / 2;
+    const centerY = (stage.height - item.height) / 2;
+    if (edge === 'bottom')
+        return { x: centerX, y: stage.height - item.height };
+    if (edge === 'left')
+        return { x: 0, y: centerY };
+    if (edge === 'right')
+        return { x: stage.width - item.width, y: centerY };
+    return { x: centerX, y: 0 };
+}
+
+export function readNotice(model, roles) {
+    const index = model.index(0, 0);
+    const title = String(model.data(index, roles.summary) || '');
+    const body = String(model.data(index, roles.body) || '');
+    if (!title && !body)
+        return null;
+    return { app: String(model.data(index, roles.app) || 'Notification'), title, body };
+}
+
 export function glyphUrl(source, fallback = 'bell') {
     return `../icons/di-${glyphName(source, fallback)}-symbolic.svg`;
 }
