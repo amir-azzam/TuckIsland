@@ -85,7 +85,7 @@ bash scripts/uninstall-plasma.sh
 
 ## Install on Windows 11 / 10 (Pure Native Rust)
 
-Tuck Island for Windows is a standalone native Rust binary (`windows/`) built directly on Win32, WinRT, and `tiny-skia` — **no WebView2, no Electron, 0% GPU usage, ~5 MB RAM, and 0% idle CPU**.
+Tuck Island for Windows is a standalone native Rust binary (`windows/`) built directly on Win32, WinRT, and `tiny-skia` — **no WebView2, no Electron, 0% GPU usage, and ~5 MB RAM**. It is not 0% CPU: reading Windows notifications once a second took about 5 to 7% of one core with 40 to 45 of them waiting, and drawing Tuck on the idle pill about 3% more. Both stop in full screen.
 
 - **Zero GPU process**: software-rasterized `tiny-skia` bitmaps pushed via `UpdateLayeredWindow` only when pixels change.
 - **Native integrations**: SMTC media controls, WASAPI output loopback audio wave (never touches the microphone), master volume & brightness sliders, fullscreen auto-hide (`0%` CPU in games/videos), drag-and-drop apps & links, system tray menu, `Win + Alt + I` global hotkey, and optional **Start with Windows**.

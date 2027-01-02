@@ -344,6 +344,7 @@ impl AppRuntime {
         let fs_now = is_fullscreen_active(self.hwnd);
         if fs_now != self.state.fullscreen {
             self.state.fullscreen = fs_now;
+            self.feed.set_paused(fs_now);
             if fs_now {
                 self.state.close();
                 unsafe { let _ = ShowWindow(self.hwnd, SW_HIDE); }
@@ -532,7 +533,7 @@ impl AppRuntime {
                 self.state.dismiss_notification(&id);
             }
             HitAction::ClearNotifications => {
-                self.feed.clear();
+                self.feed.clear(&self.state.notifications);
                 self.state.clear_notifications();
             }
             HitAction::TimerStart(mins) => self.state.start_timer(mins, now_ms),
@@ -798,19 +799,17 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             {
                 let code = wparam.0 as u32;
                 if code == 13 {
-                    let text = std::mem::take(&mut app.state.todo_input);
-                    app.state.pinned = false;
-                    if app.state.add_todo(&text) {
+                    if app.state.submit_todo(now_ms) {
                         app.save_config();
                     }
+                    app.sync_timers(now_ms);
                     app.render();
                 } else if code == 8 {
                     app.state.todo_input.pop();
                     app.render();
                 } else if let Some(ch) = char::from_u32(code) {
                     if !ch.is_control() && app.state.todo_input.len() < 120 {
-                        app.state.pinned = true;
-                        app.state.todo_input.push(ch);
+                        app.state.type_todo(ch);
                         app.render();
                     }
                 }

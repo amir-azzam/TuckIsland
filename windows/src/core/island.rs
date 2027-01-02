@@ -249,6 +249,7 @@ pub struct IslandState {
     pub open_page: Option<Page>,
     pub floor: u8,
     pub pinned: bool,
+    typing_hold: bool,
     pub hovered: bool,
     pub fullscreen: bool,
     pub open_at_ms: Option<i64>,
@@ -277,6 +278,7 @@ impl Default for IslandState {
             open_page: None,
             floor: 0,
             pinned: false,
+            typing_hold: false,
             hovered: false,
             fullscreen: false,
             open_at_ms: None,
@@ -516,6 +518,7 @@ impl IslandState {
         self.open_at_ms = None;
         self.close_at_ms = None;
         self.pinned = pinned;
+        self.typing_hold = false;
         self.floor = 0;
         self.open_page = if self.media.is_some() {
             Some(Page::Media)
@@ -534,6 +537,7 @@ impl IslandState {
         self.open_at_ms = None;
         self.close_at_ms = None;
         self.pinned = pinned;
+        self.typing_hold = false;
         self.open_page = Some(page);
         self.floor = if page == Page::Home { floor.min(1) } else { 0 };
     }
@@ -550,6 +554,7 @@ impl IslandState {
         self.open_page = None;
         self.floor = 0;
         self.pinned = false;
+        self.typing_hold = false;
         self.open_at_ms = None;
         self.close_at_ms = None;
     }
@@ -658,6 +663,25 @@ impl IslandState {
 
     pub fn add_todo(&mut self, raw: &str) -> bool {
         add_todo(&mut self.todos, raw)
+    }
+
+    pub fn type_todo(&mut self, ch: char) {
+        if !self.pinned {
+            self.pinned = true;
+            self.typing_hold = true;
+        }
+        self.todo_input.push(ch);
+    }
+
+    pub fn submit_todo(&mut self, now_ms: i64) -> bool {
+        let text = std::mem::take(&mut self.todo_input);
+        if std::mem::take(&mut self.typing_hold) {
+            self.pinned = false;
+            if !self.hovered && self.open_page.is_some() {
+                self.close_at_ms = Some(now_ms + HOVER_CLOSE_GRACE_MS);
+            }
+        }
+        self.add_todo(&text)
     }
 
     pub fn toggle_todo(&mut self, id: &str) -> bool {

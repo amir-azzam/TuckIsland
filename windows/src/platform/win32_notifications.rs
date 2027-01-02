@@ -1,5 +1,7 @@
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -7,7 +9,10 @@ use windows::Foundation::Collections::IVectorView;
 use windows::UI::Notifications::Management::{
     UserNotificationListener, UserNotificationListenerAccessStatus,
 };
-use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds, UserNotification};
+use windows::UI::Notifications::{
+    KnownNotificationBindings, NotificationKinds, ToastNotificationManager, ToastNotificationMode,
+    UserNotification,
+};
 
 use crate::core::island::NotificationItem;
 
@@ -21,22 +26,29 @@ pub enum FeedEvent {
 
 enum FeedCommand {
     Dismiss(u32),
-    Clear,
+    Clear(Vec<u32>),
 }
 
 pub struct NotificationFeed {
     events: Receiver<FeedEvent>,
     commands: Sender<FeedCommand>,
+    paused: Arc<AtomicBool>,
 }
 
 impl NotificationFeed {
     pub fn start() -> Self {
         let (event_tx, events) = channel();
         let (commands, command_rx) = channel();
+        let paused = Arc::new(AtomicBool::new(false));
+        let pause = Arc::clone(&paused);
         thread::spawn(move || {
-            let _ = listen(&event_tx, &command_rx);
+            let _ = listen(&event_tx, &command_rx, &pause);
         });
-        Self { events, commands }
+        Self { events, commands, paused }
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::Relaxed);
     }
 
     pub fn drain(&self) -> Vec<FeedEvent> {
@@ -49,12 +61,25 @@ impl NotificationFeed {
         }
     }
 
-    pub fn clear(&self) {
-        let _ = self.commands.send(FeedCommand::Clear);
+    pub fn clear(&self, listed: &[NotificationItem]) {
+        let _ = self.commands.send(FeedCommand::Clear(toast_ids(listed)));
     }
 }
 
-fn listen(events: &Sender<FeedEvent>, commands: &Receiver<FeedCommand>) -> windows::core::Result<()> {
+pub fn toast_ids(listed: &[NotificationItem]) -> Vec<u32> {
+    listed.iter().filter_map(|item| item.id.parse().ok()).collect()
+}
+
+pub fn may_read(paused: bool, first: &mut bool) -> bool {
+    *first |= paused;
+    !paused
+}
+
+fn listen(
+    events: &Sender<FeedEvent>,
+    commands: &Receiver<FeedCommand>,
+    paused: &AtomicBool,
+) -> windows::core::Result<()> {
     let listener = UserNotificationListener::Current()?;
     let mut allowed =
         listener.RequestAccessAsync()?.get()? == UserNotificationListenerAccessStatus::Allowed;
@@ -64,7 +89,7 @@ fn listen(events: &Sender<FeedEvent>, commands: &Receiver<FeedCommand>) -> windo
         if !allowed {
             allowed = listener.GetAccessStatus()? == UserNotificationListenerAccessStatus::Allowed;
         }
-        if allowed {
+        if may_read(paused.load(Ordering::Relaxed), &mut first) && allowed {
             let read = listener
                 .GetNotificationsAsync(NotificationKinds::Toast)
                 .and_then(|pending| pending.get());
@@ -79,8 +104,10 @@ fn listen(events: &Sender<FeedEvent>, commands: &Receiver<FeedCommand>) -> windo
             Ok(FeedCommand::Dismiss(id)) => {
                 let _ = listener.RemoveNotification(id);
             }
-            Ok(FeedCommand::Clear) => {
-                let _ = listener.ClearNotifications();
+            Ok(FeedCommand::Clear(ids)) => {
+                for id in ids {
+                    let _ = listener.RemoveNotification(id);
+                }
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
@@ -106,18 +133,29 @@ fn publish(
         }
     }
     arrived.sort_by_key(|item| item.at_ms);
+    let fresh = !arrived.is_empty() && pops_up(first, notification_mode());
     for id in known.difference(&present) {
         if events.send(FeedEvent::Gone(id.to_string())).is_err() {
             return false;
         }
     }
     for item in arrived {
-        if events.send(FeedEvent::Arrived { item, fresh: !first }).is_err() {
+        if events.send(FeedEvent::Arrived { item, fresh }).is_err() {
             return false;
         }
     }
     *known = present;
     true
+}
+
+fn notification_mode() -> ToastNotificationMode {
+    ToastNotificationManager::GetDefault()
+        .and_then(|manager| manager.NotificationMode())
+        .unwrap_or(ToastNotificationMode::Unrestricted)
+}
+
+pub fn pops_up(first: bool, mode: ToastNotificationMode) -> bool {
+    !first && mode == ToastNotificationMode::Unrestricted
 }
 
 fn read_item(id: u32, entry: &UserNotification) -> Option<NotificationItem> {
