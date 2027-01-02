@@ -14,6 +14,7 @@ Item {
     property bool animationsEnabled: true
 
     signal timerAction(string action, int minutes)
+    signal keyboardRequested()
     signal todoAdded(string text)
     signal todoToggled(string id)
     signal todoCleared()
@@ -200,6 +201,14 @@ Item {
                     selectedTextColor: "#0B0C0D"
                     font.pixelSize: 13
                     clip: true
+
+                    TapHandler {
+                        onPressedChanged: {
+                            if (pressed)
+                                utilityCard.keyboardRequested();
+                        }
+                    }
+
                     onAccepted: {
                         const cleaned = text.trim();
                         if (cleaned.length > 0) {

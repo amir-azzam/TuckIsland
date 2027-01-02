@@ -16,30 +16,34 @@ Item {
     property var dropPreview: null
     property bool fullscreenSuppressed: false
     property bool lockedSuppressed: false
+    property bool allowPeek: true
+    property real maxHeight: 72
+    readonly property alias hovered: hover.hovered
+    readonly property alias bodyY: background.y
 
     signal clicked()
-    signal hoveredChanged(bool hovering)
     signal dismissRequested()
     signal noticeClicked(string noticeId)
     signal droppedData(var urls, string text)
     signal dragPreviewChanged(var preview)
     signal scrollStep(int deltaX, int deltaY)
 
-    readonly property string effectiveTag: face && face.tag ? face.tag : "idle"
-    readonly property var shapeSpec: {
-        const key = effectiveTag === "peek" ? (face.base || "idle") : effectiveTag;
-        return Tokens.FACES[key] || Tokens.FACES.idle;
+    readonly property string effectiveTag: {
+        const tag = face && face.tag ? face.tag : "idle";
+        return tag === "peek" ? (face.base || "idle") : tag;
     }
+    readonly property var shapeSpec: Tokens.FACES[isDropMode ? "drop" : effectiveTag] || Tokens.FACES.idle
     readonly property real pillWidth: shapeSpec[0]
-    readonly property real pillHeight: shapeSpec[1]
-    readonly property real pillRadius: shapeSpec[2]
+    readonly property real pillHeight: Math.min(shapeSpec[1], Math.max(22, maxHeight))
+    readonly property real pillRadius: Math.min(shapeSpec[2], pillHeight / 2)
+    readonly property bool singleLine: pillHeight < 48
     readonly property bool tuckHost: effectiveTag === "idle" || effectiveTag === "compact-media"
     readonly property bool tuckShown: enableTuck && tuckHost && !fullscreenSuppressed && !lockedSuppressed
     readonly property bool tuckBesideMedia: enableTuck && effectiveTag === "compact-media" && !(face && face.countdown)
     readonly property string tuckCueName: {
         if (!face)
             return "auto";
-        if (face.tag === "compact-media" && face.media) {
+        if (effectiveTag === "compact-media" && face.media) {
             if (Helpers.isVideoPlayer(face.media.identity, face.media.desktopId))
                 return "read";
             if (face.media.playing)
@@ -53,10 +57,8 @@ Item {
         || effectiveTag === "elapsed" || effectiveTag === "notice"
     readonly property bool isDropMode: effectiveTag === "drop" || dropHighlight
 
-    implicitWidth: pillWidth
+    implicitWidth: pillWidth + 16
     implicitHeight: pillHeight
-    width: pillWidth
-    height: pillHeight
 
     function snapTuck(animation, seconds) {
         tuckStage.snapPose(animation, seconds);
@@ -74,14 +76,17 @@ Item {
 
     Rectangle {
         id: background
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
+        anchors.centerIn: parent
         width: pill.pillWidth
         height: pill.pillHeight
         radius: pill.pillRadius
         color: "#000000"
         border.width: 1
-        border.color: pill.isDropMode ? "#51A2DA" : Qt.rgba(1, 1, 1, 0.14)
+        border.color: pill.isDropMode ? "#51A2DA" : "#242424"
+
+        HoverHandler {
+            id: hover
+        }
 
         Behavior on width {
             enabled: pill.animationsEnabled
@@ -205,7 +210,7 @@ Item {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(40, feedbackRow.width - (pill.effectiveTag === "notice" ? 28 : 18) - (dismissBtn.visible ? 44 : 0) - (figureLabel.visible ? figureLabel.implicitWidth + 12 : 0) - 12)
-                spacing: 4
+                spacing: pill.effectiveTag === "elapsed" ? 0 : 4
                 visible: pill.effectiveTag !== "level"
 
                 Text {
@@ -288,13 +293,13 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 glyph: pill.dropPreview && pill.dropPreview.action === "search" ? "search" : "globe"
                 systemIconName: pill.dropPreview && pill.dropPreview.kind === "app" ? "application-x-executable" : ""
-                size: 28
+                size: pill.singleLine ? 18 : 28
                 tint: "#F5F5F7"
             }
 
             Column {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(40, dropRow.width - 40)
+                width: Math.max(40, dropRow.width - (pill.singleLine ? 30 : 40))
                 spacing: 4
 
                 Text {
@@ -312,7 +317,7 @@ Item {
                     color: "#98989D"
                     font.pixelSize: 13
                     elide: Text.ElideRight
-                    visible: text.length > 0
+                    visible: text.length > 0 && !pill.singleLine
                 }
             }
         }
@@ -323,6 +328,7 @@ Item {
         anchors.horizontalCenter: background.horizontalCenter
         anchors.top: background.top
         pillWidth: background.width
+        allowPeek: pill.allowPeek
         active: pill.tuckShown && !pill.isDropMode
         animationsEnabled: pill.animationsEnabled
         cue: pill.tuckCueName
@@ -333,10 +339,8 @@ Item {
     MouseArea {
         id: pointer
         anchors.fill: background
-        hoverEnabled: true
+        z: -1
         acceptedButtons: Qt.LeftButton
-        onEntered: pill.hoveredChanged(true)
-        onExited: pill.hoveredChanged(false)
         onClicked: {
             if (pill.effectiveTag === "notice" && pill.face && pill.face.id) {
                 pill.noticeClicked(String(pill.face.id));

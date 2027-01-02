@@ -57,7 +57,13 @@ Tuck Island ships as a native **Plasma 6 Plasmoid** (`io.github.amir_azzam.tucki
 git clone https://github.com/amir-azzam/TuckIsland.git && cd TuckIsland && bash scripts/install-plasma.sh --add-panel
 ```
 
-Omit `--add-panel` if you prefer to add **Tuck Island (Dynamic Island)** to an existing top panel via **Edit Mode -> Add Widgets**.
+Omit `--add-panel` if you prefer to add **Tuck Island (Dynamic Island)** to an existing top panel via **Edit Mode -> Add Widgets**. Running `--add-panel` again does not add a second panel.
+
+After you update, restart Plasma so it loads the new version:
+
+```bash
+systemctl --user restart plasma-plasmashell.service
+```
 
 <details>
 <summary>Manual .plasmoid install and uninstall</summary>

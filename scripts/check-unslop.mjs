@@ -461,7 +461,7 @@ function checkIcon(file, text, violations) {
     checkBanned(file, text, violations);
     if (!text.startsWith(ICON_HEAD))
         violations.push(`${file}: icon is not drawn on the 24x24 canvas`);
-    for (const { index, 0: token } of text.matchAll(/stroke|style=|fill="(?!#ffffff")[^"]*"|<(?!\/|svg |path |clipPath )\w+/g))
+    for (const { index, 0: token } of text.matchAll(/stroke|style=|fill="(?!#ffffff")[^"]*"|<(?!\/|svg |path )\w+/g))
         violations.push(`${file}:${lineAt(text, index)}: "${token}" does not follow the text color in St.Icon`);
 }
 

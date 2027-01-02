@@ -7,8 +7,10 @@ Item {
     property real maxValue: 1
     property bool warningTone: false
     property string accessibleLabel: ""
-    property bool dragging: dragArea.pressed
+    readonly property bool dragging: dragArea.pressed
+    property bool holding: false
 
+    signal holdChanged(bool active)
     signal moved(real nextValue)
     signal committed(real nextValue)
 
@@ -16,6 +18,15 @@ Item {
     implicitHeight: 24
     Accessible.role: Accessible.Slider
     Accessible.name: accessibleLabel
+
+    function setHolding(active) {
+        if (holding === active)
+            return;
+        holding = active;
+        holdChanged(active);
+    }
+
+    Component.onDestruction: setHolding(false)
 
     function fractionFromX(posX) {
         if (width <= 0)
@@ -45,6 +56,8 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
+        preventStealing: true
+        onPressedChanged: slider.setHolding(pressed)
         onPressed: mouse => {
             const next = slider.fractionFromX(mouse.x);
             slider.moved(next);

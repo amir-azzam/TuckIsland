@@ -1,4 +1,5 @@
 import { glyphFor, GLYPHS } from './glyphs.mjs';
+import { PAGES } from './tokens.mjs';
 
 const MONTHS = Object.freeze([
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -39,6 +40,21 @@ export function glyphName(source, fallback = 'bell') {
     if (ICON_ALIASES[key])
         return ICON_ALIASES[key];
     return GLYPH_SET.has(fallback) ? fallback : 'bell';
+}
+
+export function overlayKind(face) {
+    const tag = face ? face.tag : 'idle';
+    if (PAGES.includes(tag))
+        return 'card';
+    return tag === 'notice' || tag === 'elapsed' ? 'banner' : '';
+}
+
+export function routeFace(shown, face) {
+    const kind = overlayKind(face);
+    return {
+        pill: kind === '' ? face : shown.pill,
+        card: kind === 'card' ? face : shown.card,
+    };
 }
 
 export function glyphUrl(source, fallback = 'bell') {

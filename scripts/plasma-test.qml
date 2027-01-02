@@ -140,6 +140,36 @@ QtObject {
         const layout = Geometry.computeLayout({ tag: "idle" }, { monitorX: 0, monitorY: 0, monitorWidth: 1920, scaleFactor: 1 });
         check(layout.width === 128 && layout.height === 28, "geometry computes idle layout");
 
+        let held = Island.createInitialState();
+        const drive = (at, event) => {
+            const result = Island.step(held, Object.assign({ at: at }, event));
+            held = result.state;
+            return result.face;
+        };
+        const gesture = (at, value) => drive(at, { type: "touch", gesture: value });
+        gesture(1000, { tag: "enter" });
+        check(drive(1300, { type: "wake" }).tag === "home", "hover opens the card");
+        gesture(1400, { tag: "hold", active: true });
+        gesture(1500, { tag: "leave" });
+        check(drive(9000, { type: "wake" }).tag === "home", "slider drag hold keeps the card open outside it");
+        gesture(9100, { tag: "hold", active: false });
+        check(drive(9600, { type: "wake" }).tag === "idle", "card closes after the drag ends outside it");
+
+        let shown = { pill: { tag: "idle" }, card: { tag: "home", floor: 0 } };
+        let state = Island.createInitialState();
+        const peek = Island.step(state, { type: "touch", at: 100, gesture: { tag: "enter" } });
+        shown = Helpers.routeFace(shown, peek.face);
+        check(shown.pill.tag === "peek" && Helpers.overlayKind(peek.face) === "", "peek stays on the compact pill");
+        state = Island.step(peek.state, { type: "touch", at: 200, gesture: { tag: "toggle" } }).state;
+        for (const page of ["calendar", "apps", "home", "media", "notifications", "utility", "settings"]) {
+            const turned = Island.step(state, { type: "touch", at: 300, gesture: { tag: "open", kind: page } });
+            state = turned.state;
+            shown = Helpers.routeFace(shown, turned.face);
+            check(shown.card.tag === page && shown.pill.tag === "peek", `${page} routes to the popup, not the pill`);
+        }
+        check(Helpers.overlayKind({ tag: "notice" }) === "banner" && Helpers.overlayKind({ tag: "elapsed" }) === "banner",
+            "tall faces route to the banner");
+
         console.log(`qt6-qml-core: ${passed}/${passed + failed} passed`);
         Qt.exit(failed > 0 ? 1 : 0);
     }

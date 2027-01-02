@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
@@ -29,17 +30,73 @@ PlasmoidItem {
     property var scrollAxis: ScrollAxis.createScrollAxis()
 
     readonly property bool animationsEnabled: Kirigami.Units.longDuration > 0
-    readonly property string activePageName: {
-        if (currentFace && Tokens.PAGES.includes(currentFace.tag))
-            return currentFace.tag;
-        return "home";
+    readonly property string activePageName: cardFace.tag
+    readonly property int activeHomeFloor: cardFace.tag === "home" ? (cardFace.floor || 0) : 0
+    readonly property string overlayKind: Helpers.overlayKind(currentFace)
+    readonly property bool inPanel: Plasmoid.formFactor === PlasmaCore.Types.Horizontal
+        || Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    readonly property bool ownsPanel: {
+        const host = Plasmoid.containment;
+        return inPanel && Boolean(host) && host.applets.length === 1 && host.applets[0] === Plasmoid;
     }
-    readonly property int activeHomeFloor: currentFace && currentFace.tag === "home" ? (currentFace.floor || 0) : 0
+    readonly property bool panelEditing: Boolean(Plasmoid.containment && Plasmoid.containment.corona
+        && Plasmoid.containment.corona.editMode)
+    readonly property bool pointerInside: pillView.hovered
+        || (cardOverlay.visible && cardView.hovered)
+        || (bannerOverlay.visible && bannerView.hovered)
+    readonly property real slotWidth: ownsPanel ? 280 : pillView.implicitWidth
+    property var pillFace: ({ tag: "idle" })
+    property var cardFace: ({ tag: "home", floor: 0 })
+    property bool pointerReported: false
 
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
-    switchWidth: 0
-    switchHeight: 0
-    preferredRepresentation: compactRepresentation
+    Plasmoid.constraintHints: Plasmoid.CanFillArea
+
+    implicitWidth: slotWidth
+    implicitHeight: 32
+    Layout.minimumWidth: slotWidth
+    Layout.preferredWidth: slotWidth
+    Layout.maximumWidth: slotWidth
+    Layout.minimumHeight: 28
+    Layout.preferredHeight: 32
+    Layout.fillWidth: false
+    Layout.fillHeight: false
+
+    Binding {
+        target: Plasmoid.containment
+        property: "backgroundHints"
+        value: PlasmaCore.Types.NoBackground
+        when: root.ownsPanel && !root.panelEditing
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
+    onPointerInsideChanged: {
+        if (pointerInside) {
+            leaveTimer.stop();
+            if (!pointerReported) {
+                pointerReported = true;
+                sendGesture({ tag: "enter" });
+            }
+        } else {
+            leaveTimer.restart();
+        }
+    }
+
+    Timer {
+        id: leaveTimer
+        interval: 90
+        onTriggered: {
+            root.pointerReported = false;
+            root.sendGesture({ tag: "leave" });
+        }
+    }
+
+    Connections {
+        target: Plasmoid
+        function onActivated() {
+            root.sendGesture({ tag: "toggle" });
+        }
+    }
 
     function dispatchEvent(event) {
         if (conductor)
@@ -116,7 +173,6 @@ PlasmoidItem {
         if (classified.kind === "app") {
             editPinnedApps("add", classified.id);
             sendGesture({ tag: "open", kind: "apps" });
-            root.expanded = true;
             return;
         }
         if (classified.kind === "web" && classified.uri)
@@ -222,9 +278,9 @@ PlasmoidItem {
                 root.currentFace = face;
                 root.currentState = state;
                 root.nowTimestamp = Date.now();
-                const isCard = Tokens.PAGES.includes(face.tag);
-                if (root.expanded !== isCard)
-                    root.expanded = isCard;
+                const shown = Helpers.routeFace({ pill: root.pillFace, card: root.cardFace }, face);
+                root.pillFace = shown.pill;
+                root.cardFace = shown.card;
             },
             unmount: () => {},
         };
@@ -255,118 +311,184 @@ PlasmoidItem {
         }
     }
 
-    onExpandedChanged: {
-        const isCard = currentFace && Tokens.PAGES.includes(currentFace.tag);
-        if (expanded && !isCard)
-            sendGesture({ tag: "toggle" });
-        else if (!expanded && isCard)
-            sendGesture({ tag: "close" });
-    }
-
-    compactRepresentation: CompactPill {
-        face: root.currentFace
+    component IslandPill: CompactPill {
         animationsEnabled: root.animationsEnabled
-        enableTuck: Plasmoid.configuration.enableTuck
-        tuckOverride: Plasmoid.configuration.tuckAnimation || "auto"
-        dropHighlight: root.dropPreview !== null
-        dropPreview: root.dropPreview
-        onClicked: {
-            root.sendGesture({ tag: "toggle" });
-        }
-        onHoveredChanged: hovering => {
-            root.sendGesture({ tag: hovering ? "enter" : "leave" });
-        }
+        onClicked: root.sendGesture({ tag: "toggle" })
         onDismissRequested: root.sendGesture({ tag: "dismiss" })
         onNoticeClicked: id => {
             sources.activateNotification(id);
             root.sendGesture({ tag: "activate-notice", id: id });
         }
+        onScrollStep: (dx, dy) => root.handleWheel(dx, dy)
+    }
+
+    IslandPill {
+        id: pillView
+        anchors.centerIn: parent
+        face: root.pillFace
+        maxHeight: root.inPanel ? root.height : 72
+        enableTuck: Plasmoid.configuration.enableTuck
+        allowPeek: !root.inPanel
+        tuckOverride: Plasmoid.configuration.tuckAnimation || "auto"
+        dropHighlight: root.dropPreview !== null
+        dropPreview: root.dropPreview
         onDragPreviewChanged: parsed => {
             root.dropPreview = root.describeDropPreview(parsed);
         }
         onDroppedData: (urls, text) => root.handleDrop(urls, text)
-        onScrollStep: (dx, dy) => root.handleWheel(dx, dy)
     }
 
-    fullRepresentation: ExpandedCard {
-        activePage: root.activePageName
-        homeFloor: root.activeHomeFloor
-        nowTimestamp: root.nowTimestamp
-        todayTimestamp: Calendar.startOfDay(root.nowTimestamp)
-        clock24h: Plasmoid.configuration.clock24h
-        weekStartsMonday: Plasmoid.configuration.weekStartsMonday
-        animationsEnabled: root.animationsEnabled
-        utilityWidget: Plasmoid.configuration.utilityWidget || "timer"
-        batteryInfo: sources.batteryInfo
-        layoutInfo: sources.layoutInfo
-        sessionInfo: sources.sessionInfo
-        volumeValue: sources.volumeValue
-        volumeMuted: sources.volumeMuted
-        brightnessValue: sources.brightnessValue
-        brightnessAvailable: sources.brightnessAvailable
-        toggleTiles: sources.toggleTiles
-        media: sources.mediaState
-        mediaPositionUs: sources.mediaPositionUs
-        mediaLengthUs: sources.mediaLengthUs
-        pinnedApps: root.pinnedAppItems
-        notifications: sources.notificationsList
-        timerRunning: Boolean(root.currentFace && root.currentFace.running)
-        timerRemainingMs: Number((root.currentFace && root.currentFace.remainingMs) || 0)
-        todos: root.todoItems
-        clips: root.clipItems
-        onPageSelected: pageName => root.sendGesture({ tag: "go", page: pageName })
-        onFloorSelected: floor => root.sendGesture({ tag: "floor", floor: floor })
-        onNextLayoutRequested: sources.nextKeyboardLayout()
-        onSessionActionRequested: action => {
-            root.sendGesture({ tag: "close" });
-            root.expanded = false;
-            sources.performSessionAction(action);
+    Item {
+        id: overlayAnchor
+        readonly property bool growsUp: Plasmoid.location === PlasmaCore.Types.BottomEdge
+        anchors.horizontalCenter: pillView.horizontalCenter
+        y: pillView.y + pillView.bodyY + (growsUp ? pillView.pillHeight - 1 : 0)
+        width: 1
+        height: 1
+    }
+
+    PlasmaCore.Dialog {
+        id: cardOverlay
+        type: PlasmaCore.Dialog.Notification
+        location: PlasmaCore.Types.Floating
+        backgroundHints: PlasmaCore.Dialog.NoBackground
+        flags: root.currentState.pinned ? Qt.Dialog : Qt.Dialog | Qt.WindowDoesNotAcceptFocus
+        hideOnWindowDeactivate: true
+        visualParent: overlayAnchor
+        visible: root.overlayKind === "card" || cardView.openness > 0
+        onWindowDeactivated: root.sendGesture({ tag: "close" })
+
+        mainItem: Item {
+            width: cardView.fullWidth
+            height: cardView.stageHeight
+            focus: true
+            Keys.onEscapePressed: root.sendGesture({ tag: "close" })
+
+            ExpandedCard {
+                id: cardView
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: overlayAnchor.growsUp ? undefined : parent.top
+                anchors.bottom: overlayAnchor.growsUp ? parent.bottom : undefined
+                open: root.overlayKind === "card"
+                restWidth: pillView.pillWidth
+                restHeight: pillView.pillHeight
+                restRadius: pillView.pillRadius
+                activePage: root.activePageName
+                homeFloor: root.activeHomeFloor
+                nowTimestamp: root.nowTimestamp
+                todayTimestamp: Calendar.startOfDay(root.nowTimestamp)
+                clock24h: Plasmoid.configuration.clock24h
+                weekStartsMonday: Plasmoid.configuration.weekStartsMonday
+                animationsEnabled: root.animationsEnabled
+                utilityWidget: Plasmoid.configuration.utilityWidget || "timer"
+                batteryInfo: sources.batteryInfo
+                layoutInfo: sources.layoutInfo
+                sessionInfo: sources.sessionInfo
+                volumeValue: sources.volumeValue
+                volumeMuted: sources.volumeMuted
+                brightnessValue: sources.brightnessValue
+                brightnessAvailable: sources.brightnessAvailable
+                toggleTiles: sources.toggleTiles
+                media: sources.mediaState
+                mediaPositionUs: sources.mediaPositionUs
+                mediaLengthUs: sources.mediaLengthUs
+                pinnedApps: root.pinnedAppItems
+                notifications: sources.notificationsList
+                timerRunning: Boolean(root.cardFace.running)
+                timerRemainingMs: Number(root.cardFace.remainingMs || 0)
+                todos: root.todoItems
+                clips: root.clipItems
+                onPageSelected: pageName => root.sendGesture({ tag: "go", page: pageName })
+                onFloorSelected: floor => root.sendGesture({ tag: "floor", floor: floor })
+                onNextLayoutRequested: sources.nextKeyboardLayout()
+                onSessionActionRequested: action => {
+                    root.sendGesture({ tag: "close" });
+                    sources.performSessionAction(action);
+                }
+                onVolumeChanged: value => sources.setVolume(value)
+                onVolumeMuteToggled: sources.toggleMute()
+                onBrightnessChanged: value => sources.setBrightness(value)
+                onTogglePressed: tileId => sources.pressToggle(tileId)
+                onMediaAction: action => root.sendGesture({ tag: "media", action: action })
+                onSkipRequested: seconds => root.sendGesture({ tag: "skip", seconds: seconds })
+                onSeekRequested: pos => root.sendGesture({ tag: "seek", positionUs: pos })
+                onLaunchAppRequested: desktopId => {
+                    root.sendGesture({ tag: "close" });
+                    sources.launchApp(desktopId);
+                }
+                onRemoveAppRequested: desktopId => root.editPinnedApps("remove", desktopId)
+                onActivateNotificationRequested: id => {
+                    root.sendGesture({ tag: "close" });
+                    sources.activateNotification(id);
+                }
+                onDismissNotificationRequested: id => sources.dismissNotification(id)
+                onClearNotificationsRequested: sources.clearNotifications()
+                onTimerAction: (action, minutes) => root.sendGesture({ tag: "timer", action: action, minutes: minutes })
+                onTodoAdded: text => root.editTodo("add", text)
+                onTodoToggled: id => root.editTodo("toggle", id)
+                onTodoCleared: root.editTodo("clear", "")
+                onClipCopied: id => {
+                    const clip = root.clipItems.find(item => String(item.id) === String(id));
+                    if (clip)
+                        sources.copyToClipboard(clip.text);
+                }
+                onClipsCleared: {
+                    Plasmoid.configuration.clipsJson = "[]";
+                    root.syncClips();
+                }
+                onUtilityWidgetSelected: widget => {
+                    Plasmoid.configuration.utilityWidget = widget;
+                    root.sendSignal({ tag: "utility", widget: widget });
+                }
+                onOpenAllSettingsRequested: {
+                    root.sendGesture({ tag: "close" });
+                    const cfg = Plasmoid.internalAction("configure");
+                    if (cfg)
+                        cfg.trigger();
+                }
+                onKeyboardRequested: {
+                    root.sendGesture({ tag: "press", target: "card" });
+                    cardOverlay.requestActivate();
+                }
+                onHoldChanged: active => root.sendGesture({ tag: "hold", active: active })
+                onWheelNavigated: (dx, dy) => root.handleWheel(dx, dy)
+            }
         }
-        onVolumeChanged: value => sources.setVolume(value)
-        onVolumeMuteToggled: sources.toggleMute()
-        onBrightnessChanged: value => sources.setBrightness(value)
-        onTogglePressed: tileId => sources.pressToggle(tileId)
-        onMediaAction: action => root.sendGesture({ tag: "media", action: action })
-        onSkipRequested: seconds => root.sendGesture({ tag: "skip", seconds: seconds })
-        onSeekRequested: pos => root.sendGesture({ tag: "seek", positionUs: pos })
-        onLaunchAppRequested: desktopId => {
-            root.sendGesture({ tag: "close" });
-            root.expanded = false;
-            sources.launchApp(desktopId);
+    }
+
+    PlasmaCore.Dialog {
+        id: bannerOverlay
+        type: PlasmaCore.Dialog.Notification
+        location: PlasmaCore.Types.Floating
+        backgroundHints: PlasmaCore.Dialog.NoBackground
+        flags: Qt.WindowDoesNotAcceptFocus
+        visualParent: overlayAnchor
+        visible: root.overlayKind === "banner" || bannerSettle.running
+
+        mainItem: Item {
+            width: 360
+            height: 76
+
+            IslandPill {
+                id: bannerView
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: overlayAnchor.growsUp ? undefined : parent.top
+                anchors.bottom: overlayAnchor.growsUp ? parent.bottom : undefined
+                enableTuck: false
+                face: root.overlayKind === "banner" ? root.currentFace : root.pillFace
+            }
         }
-        onRemoveAppRequested: desktopId => root.editPinnedApps("remove", desktopId)
-        onActivateNotificationRequested: id => {
-            root.sendGesture({ tag: "close" });
-            root.expanded = false;
-            sources.activateNotification(id);
-        }
-        onDismissNotificationRequested: id => sources.dismissNotification(id)
-        onClearNotificationsRequested: sources.clearNotifications()
-        onTimerAction: (action, minutes) => root.sendGesture({ tag: "timer", action: action, minutes: minutes })
-        onTodoAdded: text => root.editTodo("add", text)
-        onTodoToggled: id => root.editTodo("toggle", id)
-        onTodoCleared: root.editTodo("clear", "")
-        onClipCopied: id => {
-            const clip = root.clipItems.find(item => String(item.id) === String(id));
-            if (clip)
-                sources.copyToClipboard(clip.text);
-        }
-        onClipsCleared: {
-            Plasmoid.configuration.clipsJson = "[]";
-            root.syncClips();
-        }
-        onUtilityWidgetSelected: widget => {
-            Plasmoid.configuration.utilityWidget = widget;
-            root.sendSignal({ tag: "utility", widget: widget });
-        }
-        onOpenAllSettingsRequested: {
-            root.sendGesture({ tag: "close" });
-            root.expanded = false;
-            const cfg = Plasmoid.internalAction("configure");
-            if (cfg)
-                cfg.trigger();
-        }
-        onWheelNavigated: (dx, dy) => root.handleWheel(dx, dy)
-        onHoveredChanged: hovering => root.sendGesture({ tag: hovering ? "enter" : "leave" })
+    }
+
+    Timer {
+        id: bannerSettle
+        interval: 300
+    }
+
+    onOverlayKindChanged: {
+        if (overlayKind === "")
+            bannerSettle.restart();
+        else
+            bannerSettle.stop();
     }
 }
