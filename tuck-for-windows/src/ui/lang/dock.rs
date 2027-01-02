@@ -1,0 +1,15 @@
+pub const WORDS: super::Words = &[
+    ("Dock", "الشريط السفلي"),
+    ("Show the dock", "إظهار الشريط"),
+    ("Your apps at the bottom of the main screen. Windows' taskbar hides until you touch the bottom edge, and is put back when this is off.", "تطبيقاتك أسفل الشاشة الرئيسية. يختفي شريط مهام ويندوز حتى تلمس الحافة السفلية، ويعود كما كان عند الإيقاف."),
+    ("Open app", "فتح"),
+    ("Size", "الحجم"), ("Small", "صغير"), ("Medium", "متوسط"), ("Large", "كبير"),
+    ("Unpin", "إزالة التثبيت"),
+    ("Keep in dock", "إبقاء في الشريط"),
+    ("Close windows", "إغلاق النوافذ"),
+    ("Show Windows taskbar", "إظهار شريط مهام ويندوز"),
+    ("Hide the taskbar completely", "إخفاء شريط المهام تمامًا"),
+    ("Ctrl+Alt+B calls the taskbar and sends it away. Ctrl+Alt+Shift+B brings it back for good, even if Tuck hangs.", "Ctrl+Alt+B يُظهر شريط المهام ويخفيه. Ctrl+Alt+Shift+B يعيده نهائيًا، حتى لو توقف تَك عن الاستجابة."),
+    ("Pin", "تثبيت"),
+    ("Dock settings", "إعدادات الشريط"),
+];

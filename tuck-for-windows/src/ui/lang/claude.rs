@@ -1,0 +1,15 @@
+pub const WORDS: super::Words = &[
+    ("Claude Code", "Claude Code"),
+    ("Claude Code is connected. Its permission requests will show here.", "Claude Code مربوط. طلبات الإذن ستظهر هنا."),
+    ("Claude Code is connected to another copy of Tuck. Connect it again in Settings.", "Claude Code مربوط بنسخة أخرى من تَك. اربطه من جديد في الإعدادات."),
+    ("Claude Code is connected but turned off. Turn it on in Settings.", "Claude Code مربوط لكنه متوقف. فعّله من الإعدادات."),
+    ("Claude Code is not connected. Connect it in Settings and its requests will show here.", "Claude Code غير مربوط. اربطه من الإعدادات وستظهر طلباته هنا."),
+    ("What Claude says it is for", "ما يقول Claude إنه الغرض"),
+    ("Everything the tool is given", "كل ما ستستلمه الأداة"),
+    ("Folder", "المجلد"),
+    ("Scroll to read all of it.", "مرّر لقراءة الباقي."),
+    ("To allow it, scroll to the end of what will run.", "للسماح، مرّر حتى نهاية ما سيُنفَّذ."),
+    ("({} empty lines)", "(أسطر فارغة: {})"),
+    ("This is too long to show in full, so it cannot be allowed here.", "النص أطول من أن يُعرض كاملًا، فلا يمكن السماح به من هنا."),
+    ("Allow", "سماح"), ("Deny", "رفض"), ("In terminal", "في الطرفية"),
+];

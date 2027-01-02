@@ -1,0 +1,5 @@
+/target
+/dist
+/photos
+google-client.json
+__pycache__/
